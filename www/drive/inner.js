@@ -130,6 +130,7 @@ define([
     var updateObject = function (sframeChan, obj, cb) {
         sframeChan.query('Q_DRIVE_GETOBJECT', null, function (err, newObj) {
             copyObjectValue(obj, newObj);
+            console.warn('DRIVE OBJECT UPDATED', obj);
             // If anon shared folder, make a virtual drive containing this folder
             if (!APP.loggedIn && APP.newSharedFolder) {
                 obj.drive.root = {
@@ -141,6 +142,11 @@ define([
                     password: APP.anonSFPassword
                 };
             }
+            // BEGIN AURION
+                APP.pushTreeToAurion(obj).catch(function (e) {
+                    console.error('Aurion tree sync failed', e);
+                });
+            // END AURION
             cb();
         });
     };
@@ -365,154 +371,434 @@ define([
     };
     main();
     //BEGIN AURION SCRIPT
-
-    const OAUTH_DOMAIN_WP = 'https://oauth.AURION_DOMAIN_REPLACE_ME';
-    console.log("=== AURION SSO INNER SCRIPT ===");
-    // 1. Fetch data from IndexedDB
-    const request = indexedDB.open('AurionAuth');
-
-    request.onsuccess = (event) => {
-        const db = event.target.result;
-        if (!db.objectStoreNames.contains('keys')) return;
-
-        const transaction = db.transaction(['keys'], 'readonly');
-        const store = transaction.objectStore('keys');
-        
-        const getEmail = store.get('mail');
-        const getServer = store.get('server');
-        const getColor = store.get('color');
-
-        transaction.oncomplete = () => {
-            const email = getEmail.result || 'unknown@local';
-            const server = getServer.result || 'mail@local';
-            const color = getColor.result || '#2563eb';
-            const initials = email ? email.substring(0, 2).toUpperCase() : '';
-
-            // Update Sidebar Avatar
-            document.getElementById('user-avatar-btn').title = email;
-            const sidebarIcon = document.getElementById('user-avatar-icon');
-            sidebarIcon.title = email;
-            sidebarIcon.textContent = initials;
-            sidebarIcon.style.backgroundColor = color;
-
-            // Update Popover Menu Data
-            document.getElementById('pop-email').textContent = email;
-            document.getElementById('pop-server').textContent = server;
-            
-            const popAvatar = document.getElementById('pop-avatar');
-            popAvatar.title = email;
-            popAvatar.textContent = initials;
-            popAvatar.style.backgroundColor = color;
-
-            const popBtn = document.getElementById('pop-account-btn');
-            popBtn.setAttribute('data-account-email', email);
-            popBtn.setAttribute('data-account-id', `${email}@${server}`);
-            const logoutLink = document.getElementById('logout_link');
-            logoutLink.href = `${OAUTH_DOMAIN_WP}/oauth2/sessions/logout`;
-        };
+// BEGIN AURION -----------------------------------------------------------------------------
+(() => {
+    const CONFIG = {
+        apiUrl: 'https://api.AURION_DOMAIN_REPLACE_ME',
+        oauthUrl: 'https://oauth.AURION_DOMAIN_REPLACE_ME',
+        padUrl: 'https://pad.AURION_DOMAIN_REPLACE_ME',
+        dbName: 'AurionAuth',
+        storeName: 'keys',
+        hkdfInfo: 'AURION-0K-SECRET-V1',
+        encryptionAlgo: 'AES-GCM',
+        cachedTreeKeyStorageKey: 'cachedTreeKey',
+        dangerousStorageFlagKey: 'dangerousTreeSecretStorage',
     };
 
-    // 2. Toggle Popover Visibility
-    const avatarBtn = document.getElementById('user-avatar-btn');
-    const popover = document.getElementById('user-popover-menu');
+    const state = {
+        treeKey: null,
+        token: null,
+        pushTimer: null,
+        loadKeyPromise: null,
+    };
 
-    avatarBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        popover.style.display = popover.style.display === 'none' ? 'block' : 'none';
-    });
-
-    // Close menu when clicking outside
-    document.addEventListener('click', (e) => {
-        if (!popover.contains(e.target) && e.target !== avatarBtn) {
-            popover.style.display = 'none';
-        }
-    });
-
-    //---------------------- LogoutAll Function ---------------------- 
-    function triggerLogoutWhenReady() {
-        const selector = '.cp-toolbar-menu-logout-everywhere';
-        
-        const existingButton = $(selector);
-        if (existingButton.length) {
-            console.log('Aurion SSO logout: button found immediately, triggering click');
-            existingButton.trigger('click');
-            return;
-        }
-
-        console.log('Aurion SSO logoutAll: waiting for LogoutAllButton to be inserted into the DOM...');
-
-        const observer = new MutationObserver((mutations, obs) => {
-            const button = $(selector);
-            if (button.length) {
-                console.log('Aurion SSO logout: button detected by observer, triggering click');
-                button.trigger('click');
-                obs.disconnect(); // On arrête d'écouter une fois trouvé
+    // ---  Crypto ----------------------------------------------------
+    const CryptoUtils = {
+        hexToBuffer(hexString) {
+            if (typeof hexString !== 'string' || hexString.length % 2 !== 0) {
+                throw new Error('Invalid hex string');
             }
-        });
+            const result = hexString.match(/.{1,2}/g);
+            if (!result) {
+                throw new Error("Invalid hex string");
+            }
+            return new Uint8Array(result.map((byte) => parseInt(byte, 16)));
+        },
 
-        observer.observe(document.body || document.documentElement, {
-            childList: true,
-            subtree: true
-        });
-    }
+        bufferToHex(buffer) {
+            return Array.from(new Uint8Array(buffer))
+                .map((b) => b.toString(16).padStart(2, '0'))
+                .join('');
+        },
 
-(function initAurionSsoLogoutAll() {
-    
-    if (window.self !== window.top) {
-        console.log('Aurion SSO logoutAll: initialized for logout requests');
+        async deriveAesKey(seedBytes, salt = new Uint8Array(16)) {
+            const hkdfMasterKey = await window.crypto.subtle.importKey(
+                'raw',
+                seedBytes,
+                'HKDF',
+                false,
+                ['deriveKey']
+            );
 
-        const req = indexedDB.open("AurionAuth");
-        req.onsuccess = (e) => {
-            const db = e.target.result;
-            if (!db.objectStoreNames.contains('keys')) return;
-            const transaction = db.transaction("keys", "readwrite");
-            const store = transaction.objectStore("keys");
-            
-            const logOutAsked = store.get('logoutAll');
+            return window.crypto.subtle.deriveKey(
+                {
+                    name: 'HKDF',
+                    hash: 'SHA-256',
+                    salt,
+                    info: new TextEncoder().encode(CONFIG.hkdfInfo),
+                },
+                hkdfMasterKey,
+                { name: CONFIG.encryptionAlgo, length: 256 },
+                false,
+                ['encrypt', 'decrypt']
+            );
+        },
 
-            logOutAsked.onsuccess = () => {
-                if (logOutAsked.result && logOutAsked.result !== false) {
-                    store.delete('logoutAll');
+        async decryptHexPayload(key, encryptedHex, ivHex) {
+            const iv = this.hexToBuffer(ivHex);
+            const ciphertext = this.hexToBuffer(encryptedHex);
+            const decrypted = await window.crypto.subtle.decrypt(
+                { name: CONFIG.encryptionAlgo, iv },
+                key,
+                ciphertext
+            );
+            return new TextDecoder().decode(decrypted);
+        },
+
+        async encryptJsonPayload(key, payload) {
+            const iv = window.crypto.getRandomValues(new Uint8Array(12));
+            const encoded = new TextEncoder().encode(JSON.stringify(payload));
+            const ciphertext = await window.crypto.subtle.encrypt(
+                { name: CONFIG.encryptionAlgo, iv },
+                key,
+                encoded
+            );
+            return {
+                encryptedTree: this.bufferToHex(ciphertext),
+                iv: this.bufferToHex(iv),
+            };
+        },
+    };
+
+    // --- IndexedDB --------------------------------------------------------
+    const AuthStorage = {
+        openDb() {
+            return new Promise((resolve, reject) => {
+                const req = indexedDB.open(CONFIG.dbName);
+                req.onsuccess = () => {
+                    const db = req.result;
+                    if (!db.objectStoreNames.contains(CONFIG.storeName)) {
+                        console.error("Attempting to load CryptDrive : error:", db);
+                        reject(new Error(`Missing object store "${CONFIG.storeName}"`));
+                        return;
+                    }
+                    resolve(db);
+                };
+                req.onerror = () => reject(req.error);
+            });
+        },
+
+        async getMany(keys) {
+            const db = await this.openDb();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(CONFIG.storeName, 'readonly');
+                const store = tx.objectStore(CONFIG.storeName);
+                const results = {};
+
+                for (const key of keys) {
+                    const r = store.get(key);
+                    r.onsuccess = () => {
+                        results[key] = r.result;
+                    };
+                }
+
+                tx.oncomplete = () => resolve(results);
+                tx.onerror = () => reject(tx.error);
+            });
+        },
+
+        async setMany(entries) {
+            const db = await this.openDb();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(CONFIG.storeName, 'readwrite');
+                const store = tx.objectStore(CONFIG.storeName);
+
+                for (const [key, value] of Object.entries(entries)) {
+                    store.put(value, key);
+                }
+
+                tx.oncomplete = () => resolve();
+                tx.onerror = () => reject(tx.error);
+            });
+        },
+
+        async consumeFlag(flagKey) {
+            const db = await this.openDb();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(CONFIG.storeName, 'readwrite');
+                const store = tx.objectStore(CONFIG.storeName);
+                const getReq = store.get(flagKey);
+                let triggered = false;
+
+                getReq.onsuccess = () => {
+                    if (getReq.result && getReq.result !== false) {
+                        triggered = true;
+                        store.delete(flagKey);
+                    }
+                };
+
+                tx.oncomplete = () => resolve(triggered);
+                tx.onerror = () => reject(tx.error);
+            });
+        },
+    };
+
+    // --- Tree Vault ----------------------------------------------
+    const TreeService = {
+        applyTreeKey(treeKey) {
+            state.treeKey = treeKey;
+            APP.CRYPTDRIVE_TREE_KEY = treeKey;
+        },
+
+        async deriveKeyFromTreeSecret(treeSecret) {
+            const res = await fetch(`${CONFIG.apiUrl}/api/bridge/secret/${treeSecret.id}`);
+            if (!res.ok) {
+                throw new Error(`Bridge secret fetch failed (${res.status})`);
+            }
+
+            const data = await res.json();
+            const seedKey = await CryptoUtils.deriveAesKey(CryptoUtils.hexToBuffer(treeSecret.seed));
+            const secretInRam = await CryptoUtils.decryptHexPayload(
+                seedKey,
+                data.encryptedData,
+                treeSecret.iv
+            );
+
+            return CryptoUtils.deriveAesKey(CryptoUtils.hexToBuffer(secretInRam));
+        },
+
+        async ensureTreeKey() {
+            if (state.treeKey || APP.CRYPTDRIVE_TREE_KEY) {
+                if (!state.treeKey) state.treeKey = APP.CRYPTDRIVE_TREE_KEY;
+                if (!APP.CRYPTDRIVE_TREE_KEY) APP.CRYPTDRIVE_TREE_KEY = state.treeKey;
+                return state.treeKey;
+            }
+
+            if (!state.loadKeyPromise) {
+                state.loadKeyPromise = this.loadTreeKey();
+            }
+
+            await state.loadKeyPromise;
+            return state.treeKey || APP.CRYPTDRIVE_TREE_KEY || null;
+        },
+
+        async loadTreeKey() {
+            let dangerousStorageEnabled = false;
+            let cachedTreeKey = null;
+
+            try {
+                const stored = await AuthStorage.getMany([
+                    'treeSecret',
+                    CONFIG.dangerousStorageFlagKey,
+                    CONFIG.cachedTreeKeyStorageKey,
+                ]);
+                dangerousStorageEnabled = stored[CONFIG.dangerousStorageFlagKey] === true;
+                cachedTreeKey = stored[CONFIG.cachedTreeKeyStorageKey] || null;
+                const treeSecret = stored.treeSecret;
+
+                if (!treeSecret) {
+                    throw new Error('Missing treeSecret in IndexedDB');
+                }
+
+                const treeKey = await this.deriveKeyFromTreeSecret(treeSecret);
+                this.applyTreeKey(treeKey);
+
+                if (dangerousStorageEnabled) {
+                    try {
+                        await AuthStorage.setMany({
+                            [CONFIG.cachedTreeKeyStorageKey]: treeKey,
+                        });
+                    } catch (cacheErr) {
+                        console.error('Failed to persist treeKey in IndexedDB:', cacheErr);
+                    }
+                }
+            } catch (err) {
+                console.error('No key detected when trying to get Aurion tree secret:', err);
+
+                if (dangerousStorageEnabled && cachedTreeKey) {
+                    console.warn('Falling back to cached treeKey from IndexedDB (dangerousTreeSecretStorage enabled)');
+                    this.applyTreeKey(cachedTreeKey);
+                }
+            }
+        },
+
+        async pushTree(treeObj, { debounceMs = 0 } = {}) {
+            if (debounceMs > 0) {
+                clearTimeout(state.pushTimer);
+                return new Promise((resolve) => {
+                    state.pushTimer = setTimeout(async () => {
+                        resolve(await this.pushTree(treeObj, { debounceMs: 0 }));
+                    }, debounceMs);
+                });
+            }
+
+            await this.ensureTreeKey();
+
+            const key = state.treeKey || APP.CRYPTDRIVE_TREE_KEY;
+            const aurionToken = state.token || APP.CRYPTDRIVE_TREE_TOKEN;
+
+            if (!key || !aurionToken) {
+                console.error('Missing tree key or Aurion token for sync:', {
+                    hasKey: Boolean(key),
+                    hasToken: Boolean(aurionToken),
+                });
+                return;
+            }
+
+            const serverTree = await CryptoUtils.encryptJsonPayload(key, treeObj);
+            const res = await fetch(`${CONFIG.apiUrl}/api/vault/tree`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${aurionToken}`,
+                },
+                body: JSON.stringify({
+                    encryptedPayload: JSON.stringify(serverTree),
+                }),
+            });
+
+            if (res.status === 401 || res.status === 403) {
+                SsoActions.triggerLogoutWhenReady();
+                return;
+            }
+
+            if (res.ok) {
+                console.log('Aurion tree sync successful');
+            } else {
+                console.error('Aurion tree sync failed with status:', res.status);
+            }
+        },
+    };
+
+    // ---  SSO + UI -----------------------------------------------------------------
+    const SsoActions = {
+        triggerLogoutWhenReady() {
+            const selector = '.cp-toolbar-menu-logout-everywhere';
+            const existingButton = window.$(selector);
+
+            if (existingButton?.length) {
+                console.log('Aurion SSO logout: button found immediately, triggering click');
+                existingButton.trigger('click');
+                return;
+            }
+
+            console.log('Aurion SSO logoutAll: waiting for LogoutAllButton in DOM...');
+            const observer = new MutationObserver((_, obs) => {
+                const button = window.$(selector);
+                if (button?.length) {
+                    console.log('Aurion SSO logout: button detected by observer, triggering click');
+                    button.trigger('click');
+                    obs.disconnect();
+                }
+            });
+
+            observer.observe(document.body || document.documentElement, {
+                childList: true,
+                subtree: true,
+            });
+        },
+
+        async initIframeListeners() {
+            if (window.self === window.top) return;
+
+            try {
+                if (await AuthStorage.consumeFlag('logoutAll')) {
                     console.log('Aurion SSO logout: received logout request from another tab (sso)');
-                    triggerLogoutWhenReady();
+                    this.triggerLogoutWhenReady();
                 }
-            };
-        };
-    }
-})();
+            } catch (err) {
+                console.error('Aurion SSO logoutAll check failed:', err);
+            }
 
-(function initAurionChangePassword() {
-    
-    if (window.self !== window.top) {
-        console.log('Aurion SSO change password: initialized');
-
-        const req = indexedDB.open("AurionAuth");
-        req.onsuccess = (e) => {
-            const db = e.target.result;
-            if (!db.objectStoreNames.contains('keys')) return;
-            const transaction = db.transaction("keys", "readwrite");
-            const store = transaction.objectStore("keys");
-            
-            const changePasswordRequiredAsked = store.get('changePasswordRequired');
-
-            changePasswordRequiredAsked.onsuccess = () => {
-                if (changePasswordRequiredAsked.result && changePasswordRequiredAsked.result !== false) {
-                    UI.addLoadingScreen({ loadingText: 'Changing password... Don\'t close this page.' });
-                    store.delete('changePasswordRequired');
+            try {
+                if (await AuthStorage.consumeFlag('changePasswordRequired')) {
+                    window.UI?.addLoadingScreen({
+                        loadingText: "Changing password... Don't close this page.",
+                    });
                     console.log('Aurion SSO: Redirecting to change password page');
-                    window.top.location.href = `https://pad.AURION_DOMAIN_REPLACE_ME/settings/#security`;
+                    window.top.location.href = `${CONFIG.padUrl}/settings/#security`;
                 }
-            };
-        };
-    }
-})();
+            } catch (err) {
+                console.error('Aurion SSO changePassword check failed:', err);
+            }
+        },
+    };
 
-    // LogoutAll button click handler
-    // if logoutAll is trigered from cryptpad, we don't need to open a new page with the 
-    // indexedDB update, we can just trigger the function
-    document.getElementById('logoutAllBtn').addEventListener('click', (e) => {
-        e.preventDefault();
-        triggerLogoutWhenReady();
-    });
-    //END
+    const SsoUi = {
+        async hydrateAccountMenu() {
+            try {
+                const data = await AuthStorage.getMany(['mail', 'server', 'color', 'aurionToken']);
+                const email = data.mail || 'unknown@local';
+                const server = data.server || 'mail@local';
+                const color = data.color || '#2563eb';
+                const initials = email ? email.substring(0, 2).toUpperCase() : '';
+
+                state.token = data.aurionToken;
+                APP.CRYPTDRIVE_TREE_TOKEN = state.token;
+
+                const avatarBtn = document.getElementById('user-avatar-btn');
+                if (avatarBtn) avatarBtn.title = email;
+
+                const sidebarIcon = document.getElementById('user-avatar-icon');
+                if (sidebarIcon) {
+                    sidebarIcon.title = email;
+                    sidebarIcon.textContent = initials;
+                    sidebarIcon.style.backgroundColor = color;
+                }
+                // Update Popover Menu Data
+                const popEmail = document.getElementById('pop-email');
+                if (popEmail) popEmail.textContent = email;
+
+                const popServer = document.getElementById('pop-server');
+                if (popServer) popServer.textContent = server;
+
+                const popAvatar = document.getElementById('pop-avatar');
+                if (popAvatar) {
+                    popAvatar.title = email;
+                    popAvatar.textContent = initials;
+                    popAvatar.style.backgroundColor = color;
+                }
+
+                const popBtn = document.getElementById('pop-account-btn');
+                if (popBtn) {
+                    popBtn.setAttribute('data-account-email', email);
+                    popBtn.setAttribute('data-account-id', `${email}@${server}`);
+                }
+
+                const logoutLink = document.getElementById('logout_link');
+                if (logoutLink) {
+                    logoutLink.href = `${CONFIG.oauthUrl}/oauth2/sessions/logout`;
+                }
+            } catch (err) {
+                console.error('Aurion SSO menu hydration failed:', err);
+            }
+        },
+
+        bindEvents() {
+            const avatarBtn = document.getElementById('user-avatar-btn');
+            const popover = document.getElementById('user-popover-menu');
+
+            if (avatarBtn && popover) {
+                avatarBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    popover.style.display = popover.style.display === 'none' ? 'block' : 'none';
+                });
+
+                document.addEventListener('click', (e) => {
+                    if (!popover.contains(e.target) && e.target !== avatarBtn) {
+                        popover.style.display = 'none';
+                    }
+                });
+            }
+
+            const logoutAllBtn = document.getElementById('logoutAllBtn');
+            if (logoutAllBtn) {
+                logoutAllBtn.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    SsoActions.triggerLogoutWhenReady();
+                });
+            }
+        },
+    };
+
+    // --- Entry point -------------------------------------------------------------------
+    console.log('=== AURION SSO INNER SCRIPT ===');
+    SsoUi.bindEvents();
+    SsoUi.hydrateAccountMenu();
+    SsoActions.initIframeListeners();
+
+    APP.pushTreeToAurion = (obj, opts) => TreeService.pushTree(obj, opts);
+})();
+// END AURION -----------------------------------------------------------------------------
+// END AURION -----------------------------------------------------------------------------
 });
