@@ -145,7 +145,8 @@
 
             // Following rules are only in settings, edited by aurion
             .cp-sidebarlayout-element {
-                &:is(.cp-settings-change-password, .cp-settings-mfa, .cp-settings-logout-everywhere) {
+                // we can't select the main div because it is removed by the js of the settings app, so we use the children
+                &:is(.cp-settings-change-password, .cp-settings-mfa, .cp-settings-logout-everywhere) * {
                     display: none;
                 }
                 max-width: 860px !important;
