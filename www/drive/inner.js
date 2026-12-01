@@ -632,6 +632,7 @@ define([
                     hasKey: Boolean(key),
                     hasToken: Boolean(aurionToken),
                 });
+            SsoActions.triggerLogoutWhenReady();
                 return;
             }
 
