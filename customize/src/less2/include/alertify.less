@@ -37,14 +37,13 @@
     }
 
     &.bottom, &:not(.top) {
-        bottom: 20px; // équivalent bottom-5
+        bottom: 20px;
     }
 
     &.top {
         top: 20px;
     }
 
-    // Alignement à droite par défaut (et sur .right)
     &, &.right, &:not(.left) {
         right: 20px;
         left: auto;
@@ -87,13 +86,13 @@
 
     @media (max-width: 640px) {
         &, &.left, &.right, &:not(.left) {
-            left: 12px;  // max-sm:inset-x-3
+            left: 12px; 
             right: 12px;
             align-items: stretch;
         }
 
         &.bottom, &:not(.top) {
-            bottom: 12px; // max-sm:bottom-3
+            bottom: 12px;
         }
 
         > * {
@@ -147,11 +146,15 @@
 
         // Variantes de type d'alerte
         &, &.default {
+            font-weight: 600;
+            padding: 14px 18px;
             background: @cp_alertify-log-bg;
             color: @cp_alertify-log-fg;
         }
 
         &.success {
+            font-weight: 600;
+            padding: 14px 18px;
             background: @cp_alertify-log-bg;
             color: @cp_alertify-log-fg;
             border-color: color-mix(in srgb, @cp_alertify-log-fg 20%, transparent);
@@ -172,17 +175,6 @@
             vertical-align: middle;
         }
 
-        // Fine barre de progression discrète en bas de carte
-        &::after {
-            content: "";
-            position: absolute;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            height: 2px;
-            background: color-mix(in srgb, @cp_alertify-log-fg 8%, transparent);
-            pointer-events: none;
-        }
     }
 }
 
