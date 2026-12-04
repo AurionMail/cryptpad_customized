@@ -65,7 +65,6 @@
         }
     }
 
-    // Alignement à gauche uniquement si la classe .left est explicitement présente
     &.left {
         left: 20px;
         right: auto;
@@ -544,102 +543,7 @@
         }
     }
 
-    .alertify-logs {
-
-        position: fixed;
-        z-index: 100001; // alertify logs (just in front of alertify modals
-
-        &.bottom, &:not(.top) {
-            bottom: 16px;
-            /* // Bottom left placement. Default. Use for transitions.
-            &.left, &:not(.right) {
-                > * {
-
-                }
-            }
-            // Top right placement
-            &.right {
-                > * {
-
-                }
-            }*/
-        }
-
-        // All left positions.
-        &.left, &:not(.right) {
-            left: 16px;
-            > * {
-                float: left;
-                transform: translate3d(0, 0, 0);
-                height: auto;
-
-                &.show {
-                    left: 0;
-                }
-                &, &.hide {
-                    left: -110%;
-                }
-            }
-        }
-
-        &.right {
-            right: 16px;
-            > * {
-                float: right;
-                transform: translate3d(0, 0, 0);
-                &.show {
-                    right: 0;
-                    opacity: 1;
-                }
-                &, &.hide {
-                    right: -110%;
-                    opacity: 0;
-                }
-            }
-        }
-
-        &.top {
-            top: 0;
-            /* // Top left placement, use for transitions.
-            &.left, &:not(.right) {
-                > * {
-
-                }
-            }
-            // Top right placement, use for transitions
-            &.right {
-                > * {
-
-                }
-            }*/
-        }
-
-        > * {
-            box-sizing: border-box;
-            transition: all .4s cubic-bezier(.25, .8, .25, 1);
-            position: relative;
-            clear: both;
-            backface-visibility: hidden;
-            perspective: 1000;
-
-            & {
-                max-height: 0;
-                margin: 0;
-                padding: 0;
-                overflow: hidden;
-                opacity: 0;
-                pointer-events: none;
-            }
-
-            &.show {
-                margin-top: @alertify_padding-base;
-                opacity: 1;
-                max-height: 1000px;
-                padding: @alertify_padding-base;
-                pointer-events: auto;
-            }
-        }
-    }
+   
     div.wide {
         .cp-share-columns {
             display: flex;
