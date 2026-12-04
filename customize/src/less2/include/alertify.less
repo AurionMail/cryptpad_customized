@@ -24,7 +24,6 @@
     // Logs to show that something has happened
     // These show only once
 
-
     .alertify-logs {
     position: fixed;
     z-index: 100001; // alertify logs should be in front of alertify modals
@@ -45,6 +44,7 @@
         top: 20px;
     }
 
+    // Alignement à droite par défaut (et sur .right)
     &, &.right, &:not(.left) {
         right: 20px;
         left: auto;
@@ -65,6 +65,7 @@
         }
     }
 
+    // Alignement à gauche uniquement si la classe .left est explicitement présente
     &.left {
         left: 20px;
         right: auto;
@@ -126,6 +127,7 @@
             padding 0.3s cubic-bezier(0.25, 0.8, 0.25, 1),
             margin 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
 
+        // État masqué / replié
         &, &.hide {
             max-height: 0;
             margin: 0;
@@ -136,6 +138,7 @@
             pointer-events: none;
         }
 
+        // État visible
         &.show {
             margin: 0;
             max-height: 400px;
@@ -143,6 +146,7 @@
             pointer-events: auto;
         }
 
+        // Variantes de type d'alerte
         &, &.default {
             background: @cp_alertify-log-bg;
             color: @cp_alertify-log-fg;
@@ -161,6 +165,7 @@
             border-color: color-mix(in srgb, @cp_alertify-warn-bg 65%, transparent);
         }
 
+        // Icônes éventuelles à l'intérieur d'un log
         svg, .lucide {
             width: 18px;
             height: 18px;
@@ -168,6 +173,7 @@
             vertical-align: middle;
         }
 
+        // Fine barre de progression discrète en bas de carte
         &::after {
             content: "";
             position: absolute;
@@ -181,7 +187,459 @@
     }
 }
 
-   
+    .alertify {
+        position: fixed;
+        background-color: @cp_alertify-overlay;
+        color: @cp_alertify-fg;
+        left: 0;
+        right: 0;
+        top: 0;
+        bottom: 0;
+        width: 100%;
+        height: 100%;
+        z-index: 100000; // alertify container
+        outline: none;
+        font: @colortheme_app-font;
+
+        .lucide {
+            width: @variables_icon_width;
+            height: @variables_icon_height;
+            margin-right: @variables_icon_margin;
+        }
+        .cp-checkmark {
+            color: @cryptpad_text_col;
+            height: 1.5rem;
+            svg {
+                margin-left: @variables_icon_margin;
+                min-height: @variables_icon_height;
+                min-width: @variables_icon_width;
+            }
+        }
+
+        .cp-inline-alert-text {
+            flex: 1;
+        }
+
+        &.forefront {
+            z-index: @max-z-index; // alertify max forefront
+        }
+
+        .message {
+            h1, h2, h3, h4, h5, h6 {
+                color: @cp_alertify-fg;
+            }
+        }
+
+        h1, h2, h3 {
+            margin-top: 0;
+            display: flex;
+            align-items: center;
+        }
+
+        &.hide {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        &, &.show {
+            box-sizing: border-box;
+            transition: all .33s cubic-bezier(.25, .8, .25, 1);
+        }
+
+        &, * {
+            box-sizing: border-box;
+        }
+
+        .cp-pre-copy-container {
+            position: relative;
+            padding: 10px 5px;
+            color: @cryptpad_text_col;
+            background: @cp_loading-msg-bg;
+            border-radius: @variables_radius;
+            .cp-pre-copy-button {
+                cursor: pointer;
+                position: absolute;
+                right: 5px;
+                top: 5px;
+                svg {
+                    height: 1.5rem;
+                    width: 1.5rem;
+                }
+                &:hover, &:not(:disabled):active, &:focus {
+                    color: @cp_loading-color;
+                }
+            }
+            pre.cp-pre-copy {
+                color: @cryptpad_text_col;
+                margin: 0;
+            }
+        }
+
+        .dialog {
+            padding: 12px;
+/*
+            div.tokenfield {
+                .token {
+                    //border: 1px solid red;
+                    //color: red;
+                }
+
+                color: @colortheme_light-base;
+                background-color: @cp_alertify-bg;
+
+                input[id$="tokenfield"][type="text"].token-input {
+                    background-color: @cp_alertify-bg !important;
+                }
+            }*/
+        }
+
+        .dialog {
+            & > div {
+                background-color: @cp_alertify-bg;
+                border-radius: @variables_radius_L;
+                &.half {
+                    width: 50%;
+                    max-width: 50%;
+                    @media (max-width: @browser_media-medium-screen) {
+                        width: 100%;
+                    }
+                }
+                display: flex;
+                flex-flow: column;
+            }
+
+            width: 100%;
+            margin: 0 auto;
+            position: relative;
+            top: 50%;
+            transform: translateY(-50%);
+            max-height: 100%;
+            display: flex;
+
+            > * {
+                width: 100%;
+                min-width: 260px;
+                max-width: 500px;
+                margin: 0 auto;
+                text-align: left;
+                background: @cp_alertify-bg;
+                box-shadow: @alertify_box-shadow;
+                &.wide {
+                    max-width: 850px;
+                }
+            }
+
+            .cp-alertify-scrollable {
+                overflow: auto;
+            }
+
+            .msg {
+                padding: @alertify_padding-base;
+                margin-bottom: @alertify_padding-base;
+                margin: 0;
+                overflow: auto;
+                &:last-child {
+                    margin-bottom: 0;
+                }
+                a {
+                    color: @cryptpad_text_col;
+                    text-decoration: underline;
+                }
+                pre.cp-link-preview {
+                    color: @cryptpad_text_col;
+                }
+                .cp-info-menu-container {
+                    .logo-block {
+                        text-align: center;
+                        h6 {
+                            font-family: "IBM Plex Mono";
+                            font-size: 30px;
+                            margin-top: 5px;
+                        }
+                        img {
+                            max-width: 100px;
+                        }
+                    }
+                }
+                .cp-dropdown-content {
+                    a {
+                        text-decoration: none;
+                    }
+                }
+                .cp-usergrid-user, textarea, a {
+                    outline: none;
+                    &:focus-visible {
+                        outline: @variables_focus_style;
+                    }
+                }
+                .cp-usergrid-user {
+                    span {
+                        &:focus-visible {
+                            outline: @variables_focus_style;
+                            border-radius: @variables_radius;
+                        }
+                    }
+                }
+            }
+            .cp-alertify-type-container {
+                overflow: visible !important;
+            }
+            .alertify-tabs {
+                max-height: 100%;
+                display: flex;
+                flex-flow: column;
+                padding: @alertify_padding-base;
+                .alertify-tabs-titles {
+                    height: 40px;
+                    display: flex;
+                    border-bottom: 1px solid @cp_alertify-fg;
+                    margin-bottom: 10px;
+                    box-sizing: content-box;
+                    .alertify-tabs-title {
+                        .tools_unselectable();
+                        display: inline-flex;
+                        align-items: center;
+                        font-size: 20px;
+                        height: 40px;
+                        line-height: 40px;
+                        box-sizing: border-box;
+                        padding: 0 15px;
+                        cursor: pointer;
+                        border-top-left-radius: @variables_radius;
+                        border-top-right-radius: @variables_radius;
+                        &:not(.disabled):hover {
+                            background-color: @cp_alertify-hover;
+                        }
+                        &.disabled {
+                            color: @cp_alertify-disable-border;
+                            cursor: not-allowed;
+                        }
+                        &:not(.alertify-tabs-active) {
+                            @media (max-width: @browser_media-medium-screen) {
+                                .tab-title-text {
+                                    display: none;
+                                }
+                            }
+                        }
+                        outline: none;
+                        &:focus-visible {
+                            outline: @variables_focus_style;
+                        }
+                    }
+                    span.alertify-tabs-active {
+                        background-color: @cp_alertify-fg !important;
+                        color: @cp_alertify-bg;
+                        cursor: default;
+                    }
+                }
+                .alertify-tabs-contents {
+                    flex: 1 1 auto;
+                    min-height: 0;
+                    & > div {
+                        max-height: 100%;
+                        display: none;
+                        overflow: auto;
+                    }
+                    & > div.alertify-tabs-content-active {
+                        display: block;
+                        &.cp-share-columns {
+                            display: flex;
+                        }
+                    }
+                }
+            }
+
+            input {
+                .tools_placeholder-color();
+                outline: none;
+                &:focus-visible {
+                    outline: @variables_focus_style;
+                }
+            }
+
+            span.cp-password-container {
+                display: flex;
+                align-items: center;
+                margin-bottom: 15px;
+                justify-content: space-between;
+                & > * {
+                    margin-bottom: 0 !important;
+                }
+                button {
+                    margin: 0 !important;
+                }
+                svg {
+                   margin: 0;
+                }
+                .cp-password-reveal {
+                    margin-left: 0.5rem;
+                    margin-right: 0.5rem;
+                }
+            }
+
+            .lucide-circle-question-mark { // help links to Docs
+                color: @cp_alertify-fg;
+                &:hover {
+                    text-decoration: none;
+                }
+            }
+
+            input[type="checkbox"], input[type="radio"] {
+                width: auto;
+                padding: 0;
+                margin-right: 0.5em;
+                margin-top: 1px;
+                margin-bottom: 5px;
+                vertical-align: middle;
+                & + label {
+                    margin-bottom: 0;
+                    margin-right: 2em;
+                }
+            }
+
+            input:not(.form-control), textarea {
+                margin-bottom: 15px;
+            }
+
+            button:not('.pure-button') {
+                display: inline-block;
+                position: relative;
+                margin: 6px 8px;
+                min-height: 36px;
+                min-width: 88px;
+            }
+            .cp-spinner {
+                svg {
+                    animation: spin 10s linear infinite;
+                }
+            }
+
+            nav {
+                padding: @alertify_padding-base;
+                display: flex;
+                flex-wrap: wrap;
+                justify-content: flex-end;
+                align-items: center;
+                gap: @alertify_padding-base;
+                button, div.cp-button-confirm {
+                    margin: 0 !important;
+                    &.left {
+                        margin-right: auto !important;
+                    }
+                }
+                div.cp-button-confirm {
+                    vertical-align: middle;
+                }
+            }
+            @media screen and (max-width: @browser_media-medium-screen) {
+                .cp-crowdfunding-modal nav {
+                    justify-content: center;
+                    button, div.cp-button-confirm {
+                        &.left {
+                            margin-right: 0 !important;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    .alertify-logs {
+
+        position: fixed;
+        z-index: 100001; // alertify logs (just in front of alertify modals
+
+        &.bottom, &:not(.top) {
+            bottom: 16px;
+            /* // Bottom left placement. Default. Use for transitions.
+            &.left, &:not(.right) {
+                > * {
+
+                }
+            }
+            // Top right placement
+            &.right {
+                > * {
+
+                }
+            }*/
+        }
+
+        // All left positions.
+        &.left, &:not(.right) {
+            left: 16px;
+            > * {
+                float: left;
+                transform: translate3d(0, 0, 0);
+                height: auto;
+
+                &.show {
+                    left: 0;
+                }
+                &, &.hide {
+                    left: -110%;
+                }
+            }
+        }
+
+        &.right {
+            right: 16px;
+            > * {
+                float: right;
+                transform: translate3d(0, 0, 0);
+                &.show {
+                    right: 0;
+                    opacity: 1;
+                }
+                &, &.hide {
+                    right: -110%;
+                    opacity: 0;
+                }
+            }
+        }
+
+        &.top {
+            top: 0;
+            /* // Top left placement, use for transitions.
+            &.left, &:not(.right) {
+                > * {
+
+                }
+            }
+            // Top right placement, use for transitions
+            &.right {
+                > * {
+
+                }
+            }*/
+        }
+
+        > * {
+            box-sizing: border-box;
+            transition: all .4s cubic-bezier(.25, .8, .25, 1);
+            position: relative;
+            clear: both;
+            backface-visibility: hidden;
+            perspective: 1000;
+
+            & {
+                max-height: 0;
+                margin: 0;
+                padding: 0;
+                overflow: hidden;
+                opacity: 0;
+                pointer-events: none;
+            }
+
+            &.show {
+                margin-top: @alertify_padding-base;
+                opacity: 1;
+                max-height: 1000px;
+                padding: @alertify_padding-base;
+                pointer-events: auto;
+            }
+        }
+    }
     div.wide {
         .cp-share-columns {
             display: flex;
