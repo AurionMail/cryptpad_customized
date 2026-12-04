@@ -27,43 +27,27 @@
 
     .alertify-logs {
     position: fixed;
-    z-index: 100001; 
+    z-index: 100001; // alertify logs should be in front of alertify modals
     pointer-events: none;
     display: flex;
     flex-direction: column;
-    gap: 10px; 
+    gap: 10px; // équivalent gap-2.5
 
     @media print {
         visibility: hidden;
     }
 
     &.bottom, &:not(.top) {
-        bottom: 20px; 
+        bottom: 20px; // équivalent bottom-5
     }
 
     &.top {
         top: 20px;
     }
 
-    &.left, &:not(.right) {
-        left: 20px; 
-        align-items: flex-start;
-
-        > * {
-            transform: translate3d(-16px, 0, 0);
-
-            &.show {
-                transform: translate3d(0, 0, 0);
-            }
-
-            &, &.hide {
-                transform: translate3d(-110%, 0, 0);
-            }
-        }
-    }
-
-    &.right {
+    &, &.right, &:not(.left) {
         right: 20px;
+        left: auto;
         align-items: flex-end;
 
         > * {
@@ -81,8 +65,28 @@
         }
     }
 
+    &.left {
+        left: 20px;
+        right: auto;
+        align-items: flex-start;
+
+        > * {
+            transform: translate3d(-16px, 0, 0);
+
+            &.show {
+                transform: translate3d(0, 0, 0);
+                opacity: 1;
+            }
+
+            &, &.hide {
+                transform: translate3d(-110%, 0, 0);
+                opacity: 0;
+            }
+        }
+    }
+
     @media (max-width: 640px) {
-        &.left, &:not(.right), &.right {
+        &, &.left, &.right, &:not(.left) {
             left: 12px;  // max-sm:inset-x-3
             right: 12px;
             align-items: stretch;
@@ -105,7 +109,7 @@
         max-width: calc(100vw - 2.5rem); // max-w-[calc(100vw-2.5rem)]
         padding: 12px 14px 14px 14px; // pt-3 pe-2.5/3.5 pb-3.5 ps-3.5
         border-radius: @variables_radius; // rounded-md
-        border: 1px solid fade(@cp_alertify-log-fg, 14%); // border-border
+        border: 1px solid color-mix(in srgb, @cp_alertify-log-fg 14%, transparent); // border-border
         background: @cp_alertify-log-bg; // bg-popover
         color: @cp_alertify-log-fg; // text-popover-foreground
         font-family: @colortheme_font;
@@ -132,14 +136,12 @@
             pointer-events: none;
         }
 
-
         &.show {
             margin: 0;
             max-height: 400px;
             opacity: 1;
             pointer-events: auto;
         }
-
 
         &, &.default {
             background: @cp_alertify-log-bg;
@@ -149,14 +151,14 @@
         &.success {
             background: @cp_alertify-log-bg;
             color: @cp_alertify-log-fg;
-            border-color: fade(@cp_alertify-log-fg, 20%);
+            border-color: color-mix(in srgb, @cp_alertify-log-fg 20%, transparent);
         }
 
         &.error {
             font-weight: 600;
             background: @cp_alertify-warn-bg;
             color: @cp_alertify-log-fg;
-            border-color: fade(@cp_alertify-warn-bg, 65%);
+            border-color: color-mix(in srgb, @cp_alertify-warn-bg 65%, transparent);
         }
 
         svg, .lucide {
@@ -173,7 +175,7 @@
             right: 0;
             bottom: 0;
             height: 2px;
-            background: fade(@cp_alertify-log-fg, 8%);
+            background: color-mix(in srgb, @cp_alertify-log-fg 8%, transparent);
             pointer-events: none;
         }
     }
