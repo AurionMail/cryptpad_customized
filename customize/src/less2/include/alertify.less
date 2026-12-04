@@ -1,0 +1,281 @@
+/*
+ * SPDX-FileCopyrightText: 2023 XWiki CryptPad Team <contact@cryptpad.org> and contributors
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+@import (reference) "./colortheme-all.less";
+@import (reference) "./browser.less";
+@import (reference) "./variables.less";
+@import (reference) "./avatar.less";
+@import (reference) "./tools.less";
+
+.alertify_main() {
+    --LessLoader_require: LessLoader_currentFile();
+};
+& {
+    @max-z-index: 2147483647;
+
+    @alertify-light-bg: fade(@cp_alertify-fg, 25%);
+
+    @alertify_padding-base: @variables_padding;
+    @alertify_box-shadow: @variables_shadow;
+
+    // Logs to show that something has happened
+    // These show only once
+
+
+    .alertify-logs {
+    position: fixed;
+    z-index: 100001; 
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    gap: 10px; 
+
+    @media print {
+        visibility: hidden;
+    }
+
+    &.bottom, &:not(.top) {
+        bottom: 20px; 
+    }
+
+    &.top {
+        top: 20px;
+    }
+
+    &.left, &:not(.right) {
+        left: 20px; 
+        align-items: flex-start;
+
+        > * {
+            transform: translate3d(-16px, 0, 0);
+
+            &.show {
+                transform: translate3d(0, 0, 0);
+            }
+
+            &, &.hide {
+                transform: translate3d(-110%, 0, 0);
+            }
+        }
+    }
+
+    &.right {
+        right: 20px;
+        align-items: flex-end;
+
+        > * {
+            transform: translate3d(16px, 0, 0);
+
+            &.show {
+                transform: translate3d(0, 0, 0);
+                opacity: 1;
+            }
+
+            &, &.hide {
+                transform: translate3d(110%, 0, 0);
+                opacity: 0;
+            }
+        }
+    }
+
+    @media (max-width: 640px) {
+        &.left, &:not(.right), &.right {
+            left: 12px;  // max-sm:inset-x-3
+            right: 12px;
+            align-items: stretch;
+        }
+
+        &.bottom, &:not(.top) {
+            bottom: 12px; // max-sm:bottom-3
+        }
+
+        > * {
+            width: 100% !important;
+            max-width: none !important;
+        }
+    }
+
+    > * {
+        box-sizing: border-box;
+        position: relative;
+        width: 360px; // équivalent w-[360px]
+        max-width: calc(100vw - 2.5rem); // max-w-[calc(100vw-2.5rem)]
+        padding: 12px 14px 14px 14px; // pt-3 pe-2.5/3.5 pb-3.5 ps-3.5
+        border-radius: @variables_radius; // rounded-md
+        border: 1px solid fade(@cp_alertify-log-fg, 14%); // border-border
+        background: @cp_alertify-log-bg; // bg-popover
+        color: @cp_alertify-log-fg; // text-popover-foreground
+        font-family: @colortheme_font;
+        font-size: 0.84375rem; // ~13.5px
+        font-weight: 500;
+        line-height: 1.375; // leading-snug
+        box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12);
+        overflow: hidden;
+        backface-visibility: hidden;
+        transition:
+            opacity 0.25s cubic-bezier(0.25, 0.8, 0.25, 1),
+            transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1),
+            max-height 0.3s cubic-bezier(0.25, 0.8, 0.25, 1),
+            padding 0.3s cubic-bezier(0.25, 0.8, 0.25, 1),
+            margin 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+
+        &, &.hide {
+            max-height: 0;
+            margin: 0;
+            padding-top: 0;
+            padding-bottom: 0;
+            border-width: 0;
+            opacity: 0;
+            pointer-events: none;
+        }
+
+
+        &.show {
+            margin: 0;
+            max-height: 400px;
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+
+        &, &.default {
+            background: @cp_alertify-log-bg;
+            color: @cp_alertify-log-fg;
+        }
+
+        &.success {
+            background: @cp_alertify-log-bg;
+            color: @cp_alertify-log-fg;
+            border-color: fade(@cp_alertify-log-fg, 20%);
+        }
+
+        &.error {
+            font-weight: 600;
+            background: @cp_alertify-warn-bg;
+            color: @cp_alertify-log-fg;
+            border-color: fade(@cp_alertify-warn-bg, 65%);
+        }
+
+        svg, .lucide {
+            width: 18px;
+            height: 18px;
+            flex-shrink: 0;
+            vertical-align: middle;
+        }
+
+        &::after {
+            content: "";
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            height: 2px;
+            background: fade(@cp_alertify-log-fg, 8%);
+            pointer-events: none;
+        }
+    }
+}
+
+   
+    div.wide {
+        .cp-share-columns {
+            display: flex;
+            flex-flow: row;
+            @media screen and (max-width: (@browser_media-medium-screen)) {
+                flex-flow: column;
+            }
+
+            & > .cp-share-column {
+                width: 50%;
+                @media screen and (max-width: (@browser_media-medium-screen)) {
+                    width: unset;
+                }
+                //padding: 0 10px;
+                position: relative;
+                &.contains-nav {
+                    nav {
+                        position: relative;
+                        bottom: 0;
+                        right: 0;
+                        button {
+                            margin: 0 !important;
+                            &:not(:first-child) {
+                                margin-left: 8px !important;
+                                margin-top: 6px !important;
+                            }
+                        }
+                    }
+                }
+                &:first-child {
+                    margin-right: @alertify_padding-base;
+                    @media screen and (max-width: (@browser_media-medium-screen)) {
+                        margin: 0 0 @alertify_padding-base 0;
+                    }
+                }
+                &:last-child {
+                    margin-left: @alertify_padding-base;
+                    @media screen and (max-width: (@browser_media-medium-screen)) {
+                        margin: 0px;
+                    }
+                }
+            }
+            & > .cp-share-column-mid {
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                @media screen and (max-width: (@browser_media-medium-screen)) {
+                    margin-bottom: @alertify_padding-base;
+                }
+                button {
+                    margin: 0;
+                    min-width: 0;
+                    font-size: 18px !important;
+                    @media screen and (max-width: (@browser_media-medium-screen)) {
+                        width: 100%;
+                    }
+                }
+            }
+        }
+        .cp-ownership {
+            & > label {
+                font-weight: bold;
+            }
+        }
+    }
+    .cp-share-column {
+        .cp-usergrid-grid {
+            max-height: 225px;
+            overflow-x: auto;
+        }
+    }
+    // this might not be the best place for this.
+    // I just put it next to other "share" styles
+    // --Aaron
+    #cp-qr-container {
+        position: relative;
+        background-color: white;
+        display: inline-flex;
+        padding: @alertify_padding-base;
+        border-radius: @variables_radius_L;
+        #cp-qr-blocker {
+            position: absolute;
+            height: 100%;
+            width: 100%;
+            border-radius: @variables_radius_L;
+
+            margin: -@alertify_padding-base;
+            padding-top: @alertify_padding-base * 2;
+            text-align: center;
+
+            background: @cryptpad_color_brand;
+            color: @cryptpad_text_col;
+            font-weight: bold;
+            &.hidden {
+                opacity: 0;
+            }
+        }
+    }
+}
