@@ -751,9 +751,6 @@ define([
                                 auth: auth
                             }, function(obj) {
                                 UI.removeLoadingScreen();
-                                // AURION Redirect to sso password changed page
-                                APP.common.gotoURL('/');
-
                                 if (obj && obj.error) {
                                     if (obj.error === 'INVALID_CODE') {
                                         return void UI.warn(Messages.settings_otp_invalid);
