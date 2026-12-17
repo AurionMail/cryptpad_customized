@@ -13,11 +13,12 @@
 (() => {
 const factory = (AppConfig) => {
     // Example: If you want to remove the survey link in the menu:
-    // AppConfig.surveyURL = "";
-    AppConfig.registeredOnlyTypes = ['file', 'contacts', 'notifications', 'support','drive', 'teams', 'sheet', 'doc', 'presentation', 'pad', 'kanban', 'code', 'form', 'poll', 'whiteboard', 'slide', 'convert', 'diagram'];
+    AppConfig.surveyURL = "";
+    AppConfig.registeredOnlyTypes = ['file', 'contacts', 'notifications', 'support'];
     // To inform users of the support ticket panel which languages your admins speak:
     //AppConfig.supportLanguages = [ 'en', 'fr' ];
     AppConfig.disableAnonymousPadCreation = true;
+    AppConfig.disableAnonymousStore = true;
     
     return AppConfig;
 };
