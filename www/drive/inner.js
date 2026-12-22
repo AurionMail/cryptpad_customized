@@ -704,8 +704,10 @@ define([
             try {
                 if (await AuthStorage.consumeFlag('changePasswordRequired')) {
                     window.UI?.addLoadingScreen({
-                        loadingText: "Changing password... Don't close this page.",
+                        loadingText: "Aurion Process: Changing password... Don't close this page, or really bad things will happen.",
                     });
+                    // wait 1s to ensure the loading screen is visible before redirecting
+                    await new Promise((resolve) => setTimeout(resolve, 1000));
                     console.log('Aurion SSO: Redirecting to change password page');
                     window.top.location.href = `${CONFIG.padUrl}/settings/#security`;
                 }
