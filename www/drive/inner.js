@@ -772,7 +772,7 @@ define([
                         method: 'GET',
                         headers: {
                             'Content-Type': 'application/json',
-                            Authorization: `Bearer ${aurionToken}`,
+                            Authorization: `Bearer ${state.token}`,
                         }
                     });
                 if (!res.ok) {
