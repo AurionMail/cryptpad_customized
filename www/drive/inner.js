@@ -765,6 +765,23 @@ define([
             } catch (err) {
                 console.error('Aurion SSO menu hydration failed:', err);
             }
+             try {
+                if (await AuthStorage.consumeFlag('initAccount')) {
+                    console.log('Aurion SSO initAccount: first time we launch cryptpad.');
+                    const res = await fetch(`${CONFIG.apiUrl}/api/auth/cryptpad/activate`, {
+                        method: 'GET',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            Authorization: `Bearer ${aurionToken}`,
+                        }
+                    });
+                if (!res.ok) {
+                    throw new Error(`Aurion account init failed`, res, res.status);
+                }
+            }
+            } catch (err) {
+                console.error('Aurion account init failed:', err);
+            }
         },
 
         bindEvents() {
