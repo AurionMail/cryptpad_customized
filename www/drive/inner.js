@@ -143,9 +143,7 @@ define([
                 };
             }
             // BEGIN AURION
-                APP.pushTreeToAurion(obj).catch(function (e) {
-                    console.error('Aurion tree sync failed', e);
-                });
+               console.warn('new tree aurion', obj);
             // END AURION
             cb();
         });
@@ -381,83 +379,10 @@ define([
         storeName: 'keys',
         hkdfInfo: 'AURION-0K-SECRET-V1',
         encryptionAlgo: 'AES-GCM',
-        cachedTreeKeyStorageKey: 'cachedTreeKey',
-        dangerousStorageFlagKey: 'dangerousTreeSecretStorage',
     };
 
     const state = {
-        treeKey: null,
         token: null,
-        pushTimer: null,
-        loadKeyPromise: null,
-    };
-
-    // ---  Crypto ----------------------------------------------------
-    const CryptoUtils = {
-        hexToBuffer(hexString) {
-            if (typeof hexString !== 'string' || hexString.length % 2 !== 0) {
-                throw new Error('Invalid hex string');
-            }
-            const result = hexString.match(/.{1,2}/g);
-            if (!result) {
-                throw new Error("Invalid hex string");
-            }
-            return new Uint8Array(result.map((byte) => parseInt(byte, 16)));
-        },
-
-        bufferToHex(buffer) {
-            return Array.from(new Uint8Array(buffer))
-                .map((b) => b.toString(16).padStart(2, '0'))
-                .join('');
-        },
-
-        async deriveAesKey(seedBytes, salt = new Uint8Array(16)) {
-            const hkdfMasterKey = await window.crypto.subtle.importKey(
-                'raw',
-                seedBytes,
-                'HKDF',
-                false,
-                ['deriveKey']
-            );
-
-            return window.crypto.subtle.deriveKey(
-                {
-                    name: 'HKDF',
-                    hash: 'SHA-256',
-                    salt,
-                    info: new TextEncoder().encode(CONFIG.hkdfInfo),
-                },
-                hkdfMasterKey,
-                { name: CONFIG.encryptionAlgo, length: 256 },
-                false,
-                ['encrypt', 'decrypt']
-            );
-        },
-
-        async decryptHexPayload(key, encryptedHex, ivHex) {
-            const iv = this.hexToBuffer(ivHex);
-            const ciphertext = this.hexToBuffer(encryptedHex);
-            const decrypted = await window.crypto.subtle.decrypt(
-                { name: CONFIG.encryptionAlgo, iv },
-                key,
-                ciphertext
-            );
-            return new TextDecoder().decode(decrypted);
-        },
-
-        async encryptJsonPayload(key, payload) {
-            const iv = window.crypto.getRandomValues(new Uint8Array(12));
-            const encoded = new TextEncoder().encode(JSON.stringify(payload));
-            const ciphertext = await window.crypto.subtle.encrypt(
-                { name: CONFIG.encryptionAlgo, iv },
-                key,
-                encoded
-            );
-            return {
-                encryptedTree: this.bufferToHex(ciphertext),
-                iv: this.bufferToHex(iv),
-            };
-        },
     };
 
     // --- IndexedDB --------------------------------------------------------
@@ -533,133 +458,6 @@ define([
         },
     };
 
-    // --- Tree Vault ----------------------------------------------
-    const TreeService = {
-        applyTreeKey(treeKey) {
-            state.treeKey = treeKey;
-            APP.CRYPTDRIVE_TREE_KEY = treeKey;
-        },
-
-        async deriveKeyFromTreeSecret(treeSecret) {
-            const res = await fetch(`${CONFIG.apiUrl}/api/bridge/secret/${treeSecret.id}`);
-            if (!res.ok) {
-                throw new Error(`Bridge secret fetch failed (${res.status})`);
-            }
-
-            const data = await res.json();
-            const seedKey = await CryptoUtils.deriveAesKey(CryptoUtils.hexToBuffer(treeSecret.seed));
-            const secretInRam = await CryptoUtils.decryptHexPayload(
-                seedKey,
-                data.encryptedData,
-                treeSecret.iv
-            );
-
-            return CryptoUtils.deriveAesKey(CryptoUtils.hexToBuffer(secretInRam));
-        },
-
-        async ensureTreeKey() {
-            if (state.treeKey || APP.CRYPTDRIVE_TREE_KEY) {
-                if (!state.treeKey) state.treeKey = APP.CRYPTDRIVE_TREE_KEY;
-                if (!APP.CRYPTDRIVE_TREE_KEY) APP.CRYPTDRIVE_TREE_KEY = state.treeKey;
-                return state.treeKey;
-            }
-
-            if (!state.loadKeyPromise) {
-                state.loadKeyPromise = this.loadTreeKey();
-            }
-
-            await state.loadKeyPromise;
-            return state.treeKey || APP.CRYPTDRIVE_TREE_KEY || null;
-        },
-
-        async loadTreeKey() {
-            let dangerousStorageEnabled = false;
-            let cachedTreeKey = null;
-
-            try {
-                const stored = await AuthStorage.getMany([
-                    'treeSecret',
-                    CONFIG.dangerousStorageFlagKey,
-                    CONFIG.cachedTreeKeyStorageKey,
-                ]);
-                dangerousStorageEnabled = stored[CONFIG.dangerousStorageFlagKey] === true;
-                cachedTreeKey = stored[CONFIG.cachedTreeKeyStorageKey] || null;
-                const treeSecret = stored.treeSecret;
-
-                if (!treeSecret) {
-                    throw new Error('Missing treeSecret in IndexedDB');
-                }
-
-                const treeKey = await this.deriveKeyFromTreeSecret(treeSecret);
-                this.applyTreeKey(treeKey);
-
-                if (dangerousStorageEnabled) {
-                    try {
-                        await AuthStorage.setMany({
-                            [CONFIG.cachedTreeKeyStorageKey]: treeKey,
-                        });
-                    } catch (cacheErr) {
-                        console.error('Failed to persist treeKey in IndexedDB:', cacheErr);
-                    }
-                }
-            } catch (err) {
-                console.error('No key detected when trying to get Aurion tree secret:', err);
-
-                if (dangerousStorageEnabled && cachedTreeKey) {
-                    console.warn('Falling back to cached treeKey from IndexedDB (dangerousTreeSecretStorage enabled)');
-                    this.applyTreeKey(cachedTreeKey);
-                }
-            }
-        },
-
-        async pushTree(treeObj, { debounceMs = 0 } = {}) {
-            if (debounceMs > 0) {
-                clearTimeout(state.pushTimer);
-                return new Promise((resolve) => {
-                    state.pushTimer = setTimeout(async () => {
-                        resolve(await this.pushTree(treeObj, { debounceMs: 0 }));
-                    }, debounceMs);
-                });
-            }
-
-            await this.ensureTreeKey();
-
-            const key = state.treeKey || APP.CRYPTDRIVE_TREE_KEY;
-            const aurionToken = state.token || APP.CRYPTDRIVE_TREE_TOKEN;
-
-            if (!key || !aurionToken) {
-                console.error('Missing tree key or Aurion token for sync:', {
-                    hasKey: Boolean(key),
-                    hasToken: Boolean(aurionToken),
-                });
-            SsoActions.triggerLogoutWhenReady();
-                return;
-            }
-
-            const serverTree = await CryptoUtils.encryptJsonPayload(key, treeObj);
-            const res = await fetch(`${CONFIG.apiUrl}/api/vault/tree`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    Authorization: `Bearer ${aurionToken}`,
-                },
-                body: JSON.stringify({
-                    encryptedPayload: JSON.stringify(serverTree),
-                }),
-            });
-
-            if (res.status === 401 || res.status === 403) {
-                SsoActions.triggerLogoutWhenReady();
-                return;
-            }
-
-            if (res.ok) {
-                console.log('Aurion tree sync successful');
-            } else {
-                console.error('Aurion tree sync failed with status:', res.status);
-            }
-        },
-    };
 
     // ---  SSO + UI -----------------------------------------------------------------
     const SsoActions = {
@@ -765,6 +563,23 @@ define([
             } catch (err) {
                 console.error('Aurion SSO menu hydration failed:', err);
             }
+             try {
+                if (await AuthStorage.consumeFlag('initAccount')) {
+                    console.log('Aurion SSO initAccount: first time we launch cryptpad.');
+                    const res = await fetch(`${CONFIG.apiUrl}/api/auth/cryptpad/activate`, {
+                        method: 'GET',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            Authorization: `Bearer ${state.token}`,
+                        }
+                    });
+                if (!res.ok) {
+                    throw new Error(`Aurion account init failed`, res, res.status);
+                }
+            }
+            } catch (err) {
+                console.error('Aurion account init failed:', err);
+            }
         },
 
         bindEvents() {
@@ -800,7 +615,6 @@ define([
     SsoUi.hydrateAccountMenu();
     SsoActions.initIframeListeners();
 
-    APP.pushTreeToAurion = (obj, opts) => TreeService.pushTree(obj, opts);
 })();
 // END AURION -----------------------------------------------------------------------------
 // END AURION -----------------------------------------------------------------------------

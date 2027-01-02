@@ -684,12 +684,12 @@
                             align-items: center;
                             height: 32px; // MODIFIÉ : h-8
                             width: 32px; // MODIFIÉ : w-8
-                            border-radius: 68px;
-                            background-color: @cryptpad_color_brand;
+                            border-radius: 5px;
+                            background-color: transparent;
+                            overflow: hidden;
                             padding: 0;
-                            transition: background-color 0.2s; // MODIFIÉ : Transition douce
+                            transition: transform 0.4s ease;
                             &:hover {
-                                border-color: transparent;
                                 background-color: @cp_toolbar-fade1;
                             }
                             span {
@@ -710,8 +710,12 @@
                             }
                         }
                         .cp-avatar-default{
-                            color:white !important;
-                            font-weight: bold !important;
+                            color: transparent !important;
+                            background-color: transparent !important;
+                            background-image: url("https://pad.AURION_DOMAIN_REPLACE_ME/customize/CryptPad_logo_grey.svg");
+                            background-position: center;
+                            background-repeat: no-repeat;
+                            background-size: contain;
                         }
                         .cp-toolbar-menu-logout {
                             display: none;
